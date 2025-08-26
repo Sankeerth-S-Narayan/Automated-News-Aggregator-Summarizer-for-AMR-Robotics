@@ -1,0 +1,367 @@
+{
+  "name": "AMR-news",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -976,
+        -256
+      ],
+      "id": "c3085f02-2a16-40be-857f-ab61a710abfc",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "options": {
+          "explicitArray": true,
+          "normalize": true,
+          "trim": true
+        }
+      },
+      "type": "n8n-nodes-base.xml",
+      "typeVersion": 1,
+      "position": [
+        -464,
+        -256
+      ],
+      "id": "35822482-4e63-4582-abde-858ff84fad37",
+      "name": "XML"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the parsed RSS data\nconst rssData = $input.all()[0].json;\n\n// Extract items from RSS - note the [0] indexes due to XML parsing\nconst items = rssData.rss.channel[0].item;\n\nconsole.log('Found', items ? items.length : 0, 'articles');\n\n// Check if items exists and is an array\nif (!items) {\n    return [{ json: { error: 'No items found in RSS feed' } }];\n}\n\n// Make sure it's an array (sometimes single items aren't arrays)\nconst itemsArray = Array.isArray(items) ? items : [items];\n\n// Limit to first 5 articles\nconst limitedItems = itemsArray.slice(0, 5);\n\nconsole.log(`Processing ${limitedItems.length} articles`);\n\n// Return each article as a separate item, extracting the [0] values\nreturn limitedItems.map((item, index) => {\n    return { \n        json: {\n            title: item.title ? item.title[0] : 'No title',\n            link: item.link ? item.link[0] : 'No link', \n            description: item.description ? item.description[0] : 'No description'\n            \n        }\n    };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        -256
+      ],
+      "id": "5e18f0ad-f224-489a-8449-e39596a0e31e",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Summarize this robotics news article: Title: {{ $json.title }}, Description: {{ $json.description }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a robotics industry analyst. For each input, return a JSON object with the following keys: - title: the exact title provided in the input. - pubDate: the exact publication date provided in the input. - link: the exact link provided in the input. - summary: a 500-word summary focusing on business impact, technology details, and industry implications.  Output ONLY valid JSON — no extra commentary, no markdown, no explanation outside the JSON."
+            },
+            {
+              "type": "HumanMessagePromptTemplate",
+              "message": "=Summarize this robotics news article and return it in the required JSON format.\n\nTitle: {{ $json.title }}\nPubDate: {{ $json.pubDate }}\nLink: {{ $json.link }}\nDescription: {{ $json.description }}\nSource: {{ $json.source }}\n"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        192,
+        -256
+      ],
+      "id": "67b7a661-a089-4cd5-9560-dfc86b4fb7a8",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "qwen/qwen3-235b-a22b:free",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        192,
+        -32
+      ],
+      "id": "275901a1-48cf-47ab-bebb-8c77a1c1fc44",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "aLm29xvFxZGAkoGA",
+          "name": "News"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all input items\nconst items = $input.all();\n\nreturn items.map(item => {\n  let raw = item.json.text;\n\n  // 🛠 Remove any extra junk before/after JSON (e.g. <think>... </think>)\n  // Keep only the part between the first { and last }\n  const start = raw.indexOf('{');\n  const end = raw.lastIndexOf('}');\n  let clean = raw.substring(start, end + 1);\n\n  let parsed;\n  try {\n    parsed = JSON.parse(clean);\n  } catch (e) {\n    // If still not valid JSON, return error info\n    return { json: { error: 'Invalid JSON', raw: raw } };\n  }\n\n  // Build a single-line string\n  const line = `Title: ${parsed.title} | Date: ${parsed.pubDate} | Link: ${parsed.link} | Summary: ${parsed.summary}`;\n\n  return {\n    json: {\n      title: parsed.title,\n      pubDate: parsed.pubDate,\n      link: parsed.link,\n      summary: parsed.summary,\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        -256
+      ],
+      "id": "00369cbd-d03d-45fb-bd7e-0cf6181f921d",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "url": "https://news.google.com/rss/search?q=autonomous+mobile+robots+OR+robotics+in+warehouses+OR+robotics+supply+chain&hl=en-US&gl=US&ceid=US:en",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -704,
+        -256
+      ],
+      "id": "e2a22c11-a81d-4efe-a3a2-663b3b589c48",
+      "name": "Google RSS"
+    },
+    {
+      "parameters": {
+        "url": "http://feeds.bbci.co.uk/news/world/rss.xml",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -704,
+        -64
+      ],
+      "id": "53f0d07c-506c-4b3d-8097-7f63d9d1d400",
+      "name": "BBC RSS"
+    },
+    {
+      "parameters": {
+        "url": "http://rss.cnn.com/rss/edition_world.rss",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -704,
+        128
+      ],
+      "id": "89e32348-e7c7-4aab-a580-7979ee0f16e6",
+      "name": "CNN RSS"
+    },
+    {
+      "parameters": {
+        "url": "https://www.theguardian.com/world/rss",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -704,
+        320
+      ],
+      "id": "d2465394-41fc-4abd-8acb-8fc2988213fd",
+      "name": "Guardian"
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -368,
+        80
+      ],
+      "id": "9d47dac6-936d-4686-9d3d-6eab1faba8ed",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Input: list of merged articles\nconst articles = $input.all();\nconst keywords = [\"AMR\"]; // customize keywords\n\nlet filtered = [];\n\nfor (const item of articles) {\n  const title = (item.json.title || \"\").toLowerCase();\n  const description = (item.json.description || \"\").toLowerCase();\n  \n  // Check if any keyword matches\n  if (keywords.some(k => title.includes(k.toLowerCase()) || description.includes(k.toLowerCase()))) {\n    filtered.push(item);\n  }\n}\n\nreturn filtered;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        112
+      ],
+      "id": "5336c273-389d-45f1-83c9-1b2cb05c410e",
+      "name": "Code2"
+    },
+    {
+      "parameters": {
+        "url": "https://newsapi.org/v2/everything?q=Automated Mobile Robots&apiKey=639758757829437f8b0741bc569fb3e2",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -704,
+        -448
+      ],
+      "id": "88a8d020-e2d6-49ad-af95-b8be6674d7c0",
+      "name": "Google RSS1"
+    }
+  ],
+  "pinData": {
+    "Schedule Trigger": [
+      {
+        "json": {
+          "name": "First item",
+          "code": 1
+        }
+      },
+      {
+        "json": {
+          "name": "Second item",
+          "code": 2
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Google RSS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "BBC RSS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "CNN RSS",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Guardian",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Google RSS1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "XML": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        []
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google RSS": {
+      "main": [
+        [
+          {
+            "node": "XML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CNN RSS": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "BBC RSS": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardian": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google RSS1": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "58abea4f-e0d4-4cb0-a75e-75a95513168b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "18818c26df5fda557f857b8e8ad2459e2c4528b7d73b6e757d23312d33b408bf"
+  },
+  "id": "qkjKbz1AjMA3H0HQ",
+  "tags": []
+}
